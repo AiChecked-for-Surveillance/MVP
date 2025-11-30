@@ -1,0 +1,780 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  LayoutDashboard, Video, Settings, Bell, Search, Upload, MessageSquare, 
+  Activity, ShieldAlert, Play, Pause, Maximize2, FileText, ChevronRight, 
+  Flame, UserX, Footprints, Info, Eye, Download, X, Plus, MoreVertical, 
+  History, Clock, Save, Trash2, Cpu, Wifi, HardDrive, Link as LinkIcon, 
+  BarChart3, Calendar, Sun, Moon, Rewind, FastForward, SkipBack, 
+  SkipForward, ShieldCheck, Heart, AlertTriangle, CheckCircle
+} from 'lucide-react';
+
+/**
+ * --- MOCK DATA SERVICE ---
+ * Simulating NVIDIA VSS Backend Responses
+ */
+const MOCK_ALERTS = [
+  { id: 'ALT-001', type: 'Fire Detected', category: 'emergency', location: 'Warehouse Zone A', timestamp: '10:42 AM', date: 'Nov 28, 2025', status: 'active' },
+  { id: 'ALT-002', type: 'Fence Jumping', category: 'warning', location: 'Perimeter North', timestamp: '10:38 AM', date: 'Nov 28, 2025', status: 'investigating' },
+  { id: 'ALT-003', type: 'Unauthorized Entry', category: 'unauthorized', location: 'Server Room', timestamp: '09:15 AM', date: 'Nov 28, 2025', status: 'resolved' },
+  { id: 'ALT-004', type: 'Door Left Open', category: 'normal', location: 'Loading Dock', timestamp: '08:55 AM', date: 'Nov 28, 2025', status: 'active' },
+  { id: 'ALT-005', type: 'Crowd Surge', category: 'warning', location: 'Main Gate', timestamp: '08:30 AM', status: 'resolved', date: 'Nov 27, 2025' },
+  { id: 'ALT-006', type: 'PPE Violation', category: 'warning', location: 'Assembly Line 4', timestamp: '08:15 AM', status: 'active', date: 'Nov 27, 2025' },
+];
+
+const MOCK_AGENTS = [
+  { id: 1, name: 'Safety Agent', active: true, prompt: 'Focus on PPE violations, fire hazards, and spills.' },
+  { id: 2, name: 'Security Agent', active: false, prompt: 'Detect unauthorized personnel, fence climbing, and loitering.' },
+  { id: 3, name: 'Ops Agent', active: false, prompt: 'Monitor conveyor belt efficiency and blockage.' },
+];
+
+/**
+ * --- HELPER COMPONENTS ---
+ */
+
+// Badge component for consistent alert styling
+const StatusBadge = ({ category }) => {
+  const styles = {
+    emergency: 'bg-red-100 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800',
+    warning: 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-400 dark:border-orange-800',
+    unauthorized: 'bg-yellow-100 text-yellow-700 border-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800',
+    normal: 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800',
+  };
+
+  const icons = {
+    emergency: <Flame size={12} className="mr-1" />,
+    warning: <AlertTriangle size={12} className="mr-1" />,
+    unauthorized: <Footprints size={12} className="mr-1" />,
+    normal: <Info size={12} className="mr-1" />,
+  };
+
+  const safeCategory = styles[category] ? category : 'normal';
+
+  return (
+    <span className={`flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${styles[safeCategory]}`}>
+      {icons[safeCategory]}
+      {safeCategory}
+    </span>
+  );
+};
+
+// Modal for viewing alert details
+const AlertDetailModal = ({ alert, onClose }) => {
+  if (!alert) return null;
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-200 dark:border-slate-800">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 z-10 flex justify-between items-center">
+           <div className="flex items-center gap-3">
+             <StatusBadge category={alert.category} />
+             <div>
+               <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100 leading-tight">{alert.type}</h3>
+               <p className="text-xs text-slate-500 dark:text-slate-400">{alert.location} • {alert.date} at {alert.timestamp}</p>
+             </div>
+           </div>
+           <button onClick={onClose} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors text-slate-500 dark:text-slate-400">
+             <X size={20} />
+           </button>
+        </div>
+        <div className="p-6 space-y-6 overflow-y-auto">
+           <div className="space-y-2">
+             <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2"><Video size={16}/> Incident Recording</h4>
+             <div className="aspect-video bg-black rounded-xl flex items-center justify-center relative group cursor-pointer overflow-hidden border border-slate-200 dark:border-slate-800 shadow-md">
+                 <div className="absolute inset-0 bg-slate-800/50 flex items-center justify-center group-hover:bg-slate-800/40 transition-colors">
+                    <div className="w-16 h-16 bg-white/20 backdrop-blur-md rounded-full flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg">
+                       <Play fill="white" className="text-white ml-1 w-8 h-8" />
+                    </div>
+                 </div>
+             </div>
+           </div>
+           <div className="p-4 bg-slate-50 dark:bg-slate-800 rounded-xl">
+             <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">AI Analysis</h4>
+             <p className="text-sm text-slate-600 dark:text-slate-400">
+               Detected anomaly with 98% confidence. Object identified as "Human" entering restricted zone "Server Room" during off-hours.
+             </p>
+           </div>
+        </div>
+        <div className="p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+           <button onClick={() => alert("Evidence Downloaded")} className="flex items-center gap-2 bg-slate-900 dark:bg-blue-600 text-white px-5 py-2 rounded-xl text-sm font-medium hover:bg-slate-800 dark:hover:bg-blue-700 transition-colors">
+             <Download size={16} /> Save Evidence
+           </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Reusable slot for dragging/dropping feeds
+const SmartFeedSlot = ({ id }) => {
+  const [status, setStatus] = useState('empty'); 
+  
+  return (
+    <div className="relative bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden group flex flex-col h-40">
+      {status === 'empty' ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 bg-slate-50/50 dark:bg-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+           <div className="flex gap-2 mb-2">
+             <button onClick={() => setStatus('active')} className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 transition-all text-slate-500 dark:text-slate-400">
+               <Upload size={14} />
+             </button>
+             <button onClick={() => setStatus('active')} className="p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 transition-all text-slate-500 dark:text-slate-400">
+               <LinkIcon size={14} />
+             </button>
+           </div>
+           <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Add Source</p>
+        </div>
+      ) : (
+        <>
+           <div className="absolute inset-0 bg-black">
+              <div className="absolute top-2 left-2 bg-red-600 text-white text-[10px] font-bold px-2 py-0.5 rounded animate-pulse z-10">LIVE</div>
+              <div className="absolute inset-0 flex items-center justify-center">
+                 <p className="text-slate-600 text-xs font-mono">FEED 0{id}</p>
+              </div>
+           </div>
+           <button onClick={() => setStatus('empty')} className="absolute top-2 right-2 p-1.5 bg-black/50 text-white rounded-full hover:bg-red-600 transition-colors z-20">
+             <X size={12} />
+           </button>
+        </>
+      )}
+    </div>
+  );
+};
+
+/**
+ * --- MAIN APPLICATION ---
+ */
+export default function AiCheckedApp() {
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [alerts, setAlerts] = useState([]); 
+  const [selectedAlert, setSelectedAlert] = useState(null);
+  
+  // Theme State with Persistence
+  const [darkMode, setDarkMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('theme') === 'dark';
+    }
+    return false;
+  });
+  
+  // Monitor View State
+  const [monitorMode, setMonitorMode] = useState('upload'); 
+  const [rtspLink, setRtspLink] = useState('');
+
+  // Chat Tabs State
+  const [monitorChatTabs, setMonitorChatTabs] = useState([{ id: 1, title: 'Analysis 001' }]);
+  const [activeMonitorChatId, setActiveMonitorChatId] = useState(1);
+  const [monitorChatInputs, setMonitorChatInputs] = useState({ 1: '' });
+  const [monitorChatHistories, setMonitorChatHistories] = useState({ 1: [] });
+
+  // Settings State
+  const [agents, setAgents] = useState(MOCK_AGENTS);
+  const [activeAgentId, setActiveAgentId] = useState(1);
+
+  // Playback State
+  const [playbackTime, setPlaybackTime] = useState(30);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState('1x');
+
+  // Backend Simulation Effect
+  useEffect(() => {
+    const fetchData = async () => {
+      // Simulate network delay for realism
+      setTimeout(() => {
+        setAlerts(MOCK_ALERTS);
+      }, 800); 
+    };
+    fetchData();
+  }, []);
+
+  // Dark Mode Effect
+  useEffect(() => {
+    if (darkMode) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('theme', 'light');
+    }
+  }, [darkMode]);
+
+  // --- VIEWS ---
+
+  const DashboardView = () => (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-500 pb-10">
+      
+      {/* LEFT COLUMN: Live Alerts Card */}
+      <div className="lg:col-span-4 space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden h-[600px] flex flex-col">
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex justify-between items-center sticky top-0 z-10">
+            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <ShieldAlert className="text-red-500" size={20}/> Live Alerts
+            </h2>
+            <span className="bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-xs font-bold px-2 py-1 rounded-full animate-pulse">LIVE</span>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
+            {alerts.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-slate-400 text-sm gap-2">
+                   <Activity className="animate-spin text-blue-500" size={24} />
+                   <span>Connecting to Neural Network...</span>
+                </div>
+            ) : (
+                alerts.map((alert) => (
+                <div key={alert.id} className="p-3 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-blue-300 dark:hover:border-blue-700 transition-all group">
+                    <div className="flex justify-between items-start mb-1">
+                    <StatusBadge category={alert.category} />
+                    <div className="text-right">
+                        <span className="block text-[10px] text-slate-400 font-mono">{alert.timestamp}</span>
+                        <span className="block text-[9px] text-slate-300 dark:text-slate-500">{alert.date}</span>
+                    </div>
+                    </div>
+                    <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm mb-1">{alert.type}</h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 mb-2">
+                    <Video size={12}/> {alert.location}
+                    </p>
+                    <button 
+                    onClick={() => setSelectedAlert(alert)}
+                    className="w-full py-1.5 flex items-center justify-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg group-hover:bg-white dark:group-hover:bg-slate-900 group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:border-blue-200 dark:group-hover:border-blue-800 transition-all"
+                    >
+                    <Eye size={14} /> View Details
+                    </button>
+                </div>
+                ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* RIGHT COLUMN: Widgets & Smart Feeds */}
+      <div className="lg:col-span-8 flex flex-col gap-6">
+        {/* Top: 4 Widgets Grid */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+           {[
+             { label: 'Active', value: '4', sub: 'Attention Req.', icon: Activity, color: 'text-red-500', bg: 'bg-red-50 dark:bg-red-900/30' },
+             { label: 'Health', value: '98%', sub: 'Operational', icon: Cpu, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/30' },
+             { label: 'Summaries', value: '128', sub: '24h Count', icon: FileText, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-900/30' },
+             { label: 'Total', value: '842', sub: 'This Month', icon: BarChart3, color: 'text-purple-500', bg: 'bg-purple-50 dark:bg-purple-900/30' }
+           ].map((widget, idx) => (
+             <div key={idx} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between h-32 hover:shadow-md transition-shadow">
+               <div className="flex justify-between items-start">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{widget.label}</span>
+                  <div className={`p-1 ${widget.bg} ${widget.color} rounded-lg`}><widget.icon size={14}/></div>
+               </div>
+               <div>
+                  <h3 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{widget.value}</h3>
+                  <p className="text-[10px] text-slate-400">{widget.sub}</p>
+               </div>
+             </div>
+           ))}
+        </div>
+
+        {/* Bottom: Smart Feed Slots */}
+        <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-800 border-dashed p-4 flex-1">
+           <div className="flex items-center justify-between mb-3">
+              <h3 className="font-bold text-slate-700 dark:text-slate-300 text-sm flex items-center gap-2"><Video size={16}/> Active Feeds</h3>
+              <span className="text-[10px] text-slate-400 bg-white dark:bg-slate-800 px-2 py-1 rounded-full border border-slate-200 dark:border-slate-700 shadow-sm">Drag & Drop Supported</span>
+           </div>
+           <div className="grid grid-cols-2 gap-4 h-[calc(100%-2rem)]">
+              {[1, 2, 3, 4].map(id => <SmartFeedSlot key={id} id={id} />)}
+           </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const QnAView = () => (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-500 pb-10">
+      
+      {/* LEFT COLUMN: Player & Controls */}
+      <div className="lg:col-span-7 space-y-6">
+        {/* Top Toggles */}
+        <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl inline-flex border border-slate-200 dark:border-slate-700">
+          <button 
+            onClick={() => setMonitorMode('upload')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${monitorMode === 'upload' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'}`}
+          >
+            <Upload size={16}/> Upload Video
+          </button>
+          <button 
+            onClick={() => setMonitorMode('live')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${monitorMode === 'live' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'}`}
+          >
+            <LinkIcon size={16}/> Live Stream
+          </button>
+        </div>
+
+        {/* VIDEO PLAYER AREA */}
+        <div className="w-full bg-black rounded-2xl overflow-hidden shadow-lg border border-slate-200 dark:border-slate-800 relative aspect-video max-h-[400px]">
+           {monitorMode === 'upload' ? (
+             <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-700 m-4 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800/50 hover:border-blue-300 dark:hover:border-blue-700 transition-colors cursor-pointer group">
+                <div className="w-16 h-16 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center shadow-sm mb-4 group-hover:scale-110 transition-transform">
+                  <Upload className="text-slate-400 dark:text-slate-500 group-hover:text-blue-500 dark:group-hover:text-blue-400" size={32}/>
+                </div>
+                <p className="font-medium text-slate-700 dark:text-slate-300">Click to Upload Video</p>
+                <p className="text-xs text-slate-400 mt-1">MP4, MOV, AVI up to 2GB</p>
+             </div>
+           ) : (
+             <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900">
+                <div className="w-full max-w-md px-6">
+                   <label className="text-xs text-slate-400 font-mono mb-2 block">RTSP STREAM URL</label>
+                   <div className="flex gap-2">
+                     <input 
+                       type="text" 
+                       value={rtspLink}
+                       onChange={(e) => setRtspLink(e.target.value)}
+                       placeholder="rtsp://192.168.1.100:554/stream"
+                       className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-blue-500 outline-none font-mono"
+                     />
+                     <button className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">Connect</button>
+                   </div>
+                   <p className="text-[10px] text-slate-500 mt-3 text-center">NVIDIA VSS DeepStream Backend Required</p>
+                </div>
+             </div>
+           )}
+           <button className="absolute bottom-4 right-4 p-2 bg-black/50 text-white rounded-lg hover:bg-black/80 transition-colors backdrop-blur-sm">
+             <Maximize2 size={16}/>
+           </button>
+        </div>
+
+        {/* Summarization & Controls */}
+        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+           <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+             <Settings size={18} className="text-slate-400"/> Summarization Parameters
+           </h3>
+           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                 <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5 block">Chunk Size</label>
+                 <select className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900 text-slate-700 dark:text-slate-300">
+                    <option>15 Seconds</option>
+                    <option>30 Seconds</option>
+                    <option>60 Seconds</option>
+                 </select>
+              </div>
+              <div>
+                 <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5 block">Detail Level</label>
+                 <select className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900 text-slate-700 dark:text-slate-300">
+                    <option>Concise</option>
+                    <option>Standard</option>
+                    <option>Detailed</option>
+                 </select>
+              </div>
+              <div className="flex items-end">
+                 <button className="w-full bg-slate-900 dark:bg-blue-600 text-white p-2 rounded-lg text-sm font-medium hover:bg-slate-800 dark:hover:bg-blue-700 transition-colors shadow-sm">
+                   Generate Summary
+                 </button>
+              </div>
+           </div>
+        </div>
+      </div>
+
+      {/* RIGHT COLUMN: Q&A Agent */}
+      <div className="lg:col-span-5 h-[600px] flex flex-col">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col h-full overflow-hidden">
+           
+           {/* Tabs Header */}
+           <div className="flex items-center bg-slate-100 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 pt-2 px-2 gap-1 overflow-x-auto scrollbar-hide">
+              {monitorChatTabs.map(tab => (
+                <div 
+                  key={tab.id}
+                  onClick={() => setActiveMonitorChatId(tab.id)}
+                  className={`group flex items-center gap-2 px-3 py-2 rounded-t-lg text-xs font-medium cursor-pointer select-none transition-colors ${
+                    activeMonitorChatId === tab.id 
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-x border-t border-slate-200 dark:border-slate-800 shadow-sm relative z-10' 
+                      : 'bg-slate-200/50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <span className="truncate max-w-[100px]">{tab.title}</span>
+                  <X size={12} className="opacity-0 group-hover:opacity-100 hover:text-red-500 transition-opacity" />
+                </div>
+              ))}
+              <button 
+                onClick={() => {
+                  const newId = Date.now();
+                  setMonitorChatTabs([...monitorChatTabs, { id: newId, title: 'New Analysis' }]);
+                  setActiveMonitorChatId(newId);
+                  setMonitorChatHistories(prev => ({ ...prev, [newId]: [] }));
+                }}
+                className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md text-slate-500 dark:text-slate-400"
+              >
+                <Plus size={14} />
+              </button>
+           </div>
+
+           {/* Chat Header */}
+           <div className="p-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm z-10 flex justify-between items-center">
+             <div className="flex items-center gap-2">
+               <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-md">
+                 AI
+               </div>
+               <div>
+                 <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">VSS Q&A Agent</h3>
+                 <p className="text-[10px] text-green-600 dark:text-green-400 font-medium flex items-center gap-1">
+                   <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span> Online
+                 </p>
+               </div>
+             </div>
+             <button className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"><MoreVertical size={16}/></button>
+           </div>
+
+           {/* Chat Area */}
+           <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/30 dark:bg-slate-800/20">
+             {(monitorChatHistories[activeMonitorChatId] || []).length === 0 ? (
+               <div className="h-full flex flex-col items-center justify-center text-center p-6 opacity-60">
+                  <div className="w-12 h-12 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">
+                     <MessageSquare className="text-slate-400" size={24}/>
+                  </div>
+                  <h4 className="font-semibold text-slate-700 dark:text-slate-300">No Analysis Yet</h4>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">Start a conversation about the video feed.</p>
+               </div>
+             ) : (
+               (monitorChatHistories[activeMonitorChatId] || []).map((msg, i) => (
+                 <div key={i} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+                   <div className={`max-w-[85%] p-3 rounded-2xl text-sm shadow-sm animate-in zoom-in-95 duration-200 ${
+                     msg.sender === 'user' 
+                       ? 'bg-blue-600 text-white rounded-br-none' 
+                       : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-bl-none'
+                   }`}>
+                     {msg.text}
+                   </div>
+                 </div>
+               ))
+             )}
+           </div>
+
+           {/* Input */}
+           <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800">
+             <form 
+               className="flex gap-2"
+               onSubmit={(e) => {
+                 e.preventDefault();
+                 const text = monitorChatInputs[activeMonitorChatId];
+                 if(!text?.trim()) return;
+                 const newHistory = [...(monitorChatHistories[activeMonitorChatId] || []), { sender: 'user', text }];
+                 setMonitorChatHistories({ ...monitorChatHistories, [activeMonitorChatId]: newHistory });
+                 setMonitorChatInputs({ ...monitorChatInputs, [activeMonitorChatId]: '' });
+                 // Simulate Agent Response
+                 setTimeout(() => {
+                   setMonitorChatHistories(prev => ({
+                     ...prev,
+                     [activeMonitorChatId]: [...prev[activeMonitorChatId], { sender: 'agent', text: 'Based on the video feed analysis, I have detected movement in Zone B matching the user description.' }]
+                   }));
+                 }, 1000);
+               }}
+             >
+               <input 
+                 className="flex-1 bg-slate-100 dark:bg-slate-800 border-none rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900 outline-none transition-all text-slate-900 dark:text-slate-100 placeholder:text-slate-500"
+                 placeholder="Message Agent..."
+                 value={monitorChatInputs[activeMonitorChatId] || ''}
+                 onChange={(e) => setMonitorChatInputs({ ...monitorChatInputs, [activeMonitorChatId]: e.target.value })}
+               />
+               <button type="submit" className="p-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors shadow-sm">
+                 <ChevronRight size={20} />
+               </button>
+             </form>
+           </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const PlaybackView = () => (
+    <div className="h-[calc(100vh-140px)] flex flex-col gap-4 animate-in fade-in duration-500 pb-6">
+      {/* Playback Header */}
+      <div className="flex flex-col md:flex-row justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm gap-4">
+         <div className="flex flex-wrap items-center gap-4">
+            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+               <History className="text-purple-500" size={20}/> Playback
+            </h2>
+            <div className="hidden md:block h-6 w-px bg-slate-200 dark:bg-slate-700"></div>
+            <button className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition-all">
+               <Calendar size={14}/> <span>Oct 24, 2025</span>
+            </button>
+            <button className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-400 transition-all">
+               <Clock size={14}/> <span>09:00 AM - 10:00 AM</span>
+            </button>
+         </div>
+         <div className="flex gap-2">
+            <button className="px-4 py-2 bg-slate-900 dark:bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-slate-800 dark:hover:bg-blue-700 flex items-center gap-2">
+              <Download size={16}/> Export Clip
+            </button>
+         </div>
+      </div>
+
+      {/* Main Player Container */}
+      <div className="flex-1 bg-black rounded-2xl relative group overflow-hidden border border-slate-200 dark:border-slate-800 shadow-md flex flex-col">
+         {/* Video Display Area */}
+         <div className="flex-1 relative bg-slate-900 flex items-center justify-center">
+            <div className={`absolute inset-0 bg-black/40 flex items-center justify-center transition-opacity z-10 ${isPlaying ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'}`}>
+               <button onClick={() => setIsPlaying(!isPlaying)} className="bg-white/20 backdrop-blur-md rounded-full p-4 hover:scale-105 transition-transform">
+                  {isPlaying ? <Pause fill="white" className="text-white w-12 h-12" /> : <Play fill="white" className="text-white w-12 h-12 ml-1" />}
+               </button>
+            </div>
+            <div className="absolute top-4 left-4 bg-black/50 backdrop-blur px-2 py-1 rounded text-white text-xs font-mono">CAM-01 • PLAYBACK</div>
+         </div>
+         {/* Enhanced Controls & Scrubber */}
+         <div className="bg-slate-900/90 backdrop-blur-md p-4 border-t border-white/10 z-20">
+            {/* Scrubber */}
+            <div className="mb-4 relative group/scrubber">
+               <div className="absolute -top-6 left-0 right-0 flex justify-between text-[10px] font-mono text-slate-400 px-1 opacity-0 group-hover/scrubber:opacity-100 transition-opacity select-none">
+                  <span>09:00:00</span>
+                  <span>09:15:00</span>
+                  <span>09:30:00</span>
+                  <span>09:45:00</span>
+                  <span>10:00:00</span>
+               </div>
+               <div className="relative h-8 bg-slate-800 rounded-lg border border-white/10 overflow-hidden cursor-crosshair">
+                  {/* Events Markers */}
+                  <div className="absolute top-0 bottom-0 left-[20%] w-0.5 bg-red-500" title="Fire Alert"></div>
+                  <div className="absolute top-0 bottom-0 left-[45%] w-0.5 bg-orange-500" title="Motion Alert"></div>
+                  <div className="absolute top-0 bottom-0 left-[70%] w-0.5 bg-yellow-500" title="Unauthorized Access"></div>
+                  
+                  {/* Progress Bar */}
+                  <div className="absolute top-0 bottom-0 left-0 bg-blue-600/50" style={{ width: `${(playbackTime / 60) * 100}%` }}></div>
+
+                  {/* Draggable Handle */}
+                  <div 
+                      className="absolute top-0 bottom-0 w-1 bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.8)] z-10 cursor-ew-resize group-hover/scrubber:w-1.5 transition-all"
+                      style={{ left: `${(playbackTime / 60) * 100}%` }}
+                  >
+                      <div className="absolute -top-7 -translate-x-1/2 bg-blue-600 text-white text-[10px] px-1.5 py-0.5 rounded font-bold opacity-0 group-hover/scrubber:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
+                         09:{playbackTime < 10 ? `0${Math.floor(playbackTime)}` : Math.floor(playbackTime)}:34
+                      </div>
+                  </div>
+                  <input 
+                    type="range" 
+                    min="0" 
+                    max="60" 
+                    step="0.1"
+                    value={playbackTime}
+                    onChange={(e) => setPlaybackTime(Number(e.target.value))}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
+                  />
+               </div>
+            </div>
+            {/* Controls Row */}
+            <div className="flex items-center justify-between">
+               <div className="flex items-center gap-4 text-white">
+                  <button onClick={() => setIsPlaying(!isPlaying)} className="hover:text-blue-400 transition-colors">
+                     {isPlaying ? <Pause size={20} fill="currentColor"/> : <Play size={20} fill="currentColor"/>}
+                  </button>
+                  <div className="flex items-center gap-2">
+                     <button className="hover:text-blue-400 transition-colors"><SkipBack size={18}/></button>
+                     <button className="hover:text-blue-400 transition-colors"><Rewind size={18}/></button>
+                     <button className="hover:text-blue-400 transition-colors"><FastForward size={18}/></button>
+                     <button className="hover:text-blue-400 transition-colors"><SkipForward size={18}/></button>
+                  </div>
+                  <span className="font-mono text-sm ml-2 hidden sm:inline-block">
+                     09:{playbackTime < 10 ? `0${Math.floor(playbackTime)}` : Math.floor(playbackTime)}:34 / 10:00:00
+                  </span>
+               </div>
+               <div className="flex gap-3 text-white items-center">
+                  <select 
+                    value={playbackSpeed}
+                    onChange={(e) => setPlaybackSpeed(e.target.value)}
+                    className="bg-transparent text-xs font-medium border border-white/20 rounded px-2 py-1 outline-none hover:border-blue-400 focus:border-blue-400"
+                  >
+                     <option className="text-slate-900" value="0.5x">0.5x</option>
+                     <option className="text-slate-900" value="1x">1x</option>
+                     <option className="text-slate-900" value="1.5x">1.5x</option>
+                     <option className="text-slate-900" value="2x">2x</option>
+                     <option className="text-slate-900" value="4x">4x</option>
+                  </select>
+                  <Maximize2 size={18} className="cursor-pointer hover:text-blue-400 transition-colors" />
+               </div>
+            </div>
+         </div>
+      </div>
+    </div>
+  );
+
+  const SettingsView = () => {
+    // Helper to update active agent state
+    const updateAgent = (field, value) => {
+      setAgents(prevAgents => 
+        prevAgents.map(agent => 
+          agent.id === activeAgentId ? { ...agent, [field]: value } : agent
+        )
+      );
+    };
+
+    const currentAgent = agents.find(a => a.id === activeAgentId);
+
+    return (
+      <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6 pb-10">
+        {/* MVP Version Badge */}
+        <div className="flex justify-end px-2">
+            <span className="text-xs font-mono text-slate-400 dark:text-slate-600">Build Version: MVP 1.0 (Beta)</span>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Agent Configuration</h2>
+            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Create and manage specialized AI agents for different surveillance tasks.</p>
+          </div>
+
+          {/* Agent Tabs */}
+          <div className="flex border-b border-slate-100 dark:border-slate-800 px-6 pt-4 gap-4 overflow-x-auto scrollbar-hide">
+            {agents.map(agent => (
+              <button
+                key={agent.id}
+                onClick={() => setActiveAgentId(agent.id)}
+                className={`pb-3 px-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
+                  activeAgentId === agent.id 
+                    ? 'border-blue-600 text-blue-600 dark:text-blue-400' 
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                {agent.name}
+              </button>
+            ))}
+            <button className="pb-3 px-2 text-sm font-medium text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 whitespace-nowrap">
+              <Plus size={16}/> New Agent
+            </button>
+          </div>
+
+          <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-8">
+             {/* Left: Configuration Form */}
+             <div className="md:col-span-2 space-y-6">
+               <div>
+                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Agent Name</label>
+                 <input 
+                   type="text" 
+                   value={currentAgent?.name || ''} 
+                   onChange={(e) => updateAgent('name', e.target.value)}
+                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900 outline-none text-slate-900 dark:text-slate-100"
+                 />
+               </div>
+               <div>
+                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">System Prompt (Directives)</label>
+                 <textarea 
+                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-sm h-32 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900 outline-none leading-relaxed text-slate-900 dark:text-slate-100 resize-none"
+                   value={currentAgent?.prompt || ''}
+                   onChange={(e) => updateAgent('prompt', e.target.value)}
+                 ></textarea>
+                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 flex items-center gap-1">
+                   <Info size={12}/> The agent will prioritize these instructions during video analysis.
+                 </p>
+               </div>
+               <div className="pt-4 flex gap-3">
+                  <button className="bg-blue-600 text-white px-6 py-2 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors shadow-sm shadow-blue-200 dark:shadow-none flex items-center gap-2">
+                     <Save size={16}/> Save Changes
+                  </button>
+                  <button className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-red-600 px-6 py-2 rounded-xl text-sm font-medium hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2">
+                     <Trash2 size={16}/> Delete Agent
+                  </button>
+               </div>
+             </div>
+             {/* Right: Agent Status */}
+             <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-5 border border-slate-200 dark:border-slate-800 h-fit">
+                <h3 className="font-semibold text-slate-800 dark:text-slate-100 mb-4">Capabilities</h3>
+                <div className="space-y-3">
+                   <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-600 dark:text-slate-300">Object Detection</span>
+                      <span className="text-green-600 dark:text-green-400 font-bold text-xs bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded-full">ENABLED</span>
+                   </div>
+                   <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-600 dark:text-slate-300">Audio Analysis</span>
+                      <span className="text-slate-400 dark:text-slate-500 font-bold text-xs bg-slate-200 dark:bg-slate-700 px-2 py-0.5 rounded-full">DISABLED</span>
+                   </div>
+                   <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-600 dark:text-slate-300">Face Recognition</span>
+                      <span className="text-green-600 dark:text-green-400 font-bold text-xs bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded-full">ENABLED</span>
+                   </div>
+                </div>
+                <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800">
+                   <label className="flex items-center gap-3 cursor-pointer select-none">
+                      <div className="relative inline-block w-10 h-6 transition duration-200 ease-in-out">
+                         <input 
+                            type="checkbox" 
+                            className="peer absolute w-0 h-0 opacity-0" 
+                            checked={currentAgent?.active || false} 
+                            onChange={(e) => updateAgent('active', e.target.checked)}
+                         />
+                         <span className="block w-10 h-6 bg-slate-300 dark:bg-slate-600 rounded-full shadow-inner peer-checked:bg-green-500 transition-colors"></span>
+                         <span className="absolute left-1 top-1 bg-white w-4 h-4 rounded-full shadow transition-transform peer-checked:translate-x-4"></span>
+                      </div>
+                      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Agent Active</span>
+                   </label>
+                </div>
+             </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className={`min-h-screen font-sans selection:bg-blue-100 dark:selection:bg-blue-900 flex flex-col ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+      {/* Alert Detail Modal */}
+      {selectedAlert && <AlertDetailModal alert={selectedAlert} onClose={() => setSelectedAlert(null)} />}
+
+      {/* Header */}
+      <header className="sticky top-0 z-50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
+        <div className="max-w-[1600px] mx-auto px-6 h-16 flex items-center justify-between">
+          {/* Logo Section */}
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white shadow-md shadow-blue-500/20">
+                <ShieldCheck size={20} />
+            </div>
+            <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">AiChecked</span>
+          </div>
+
+          {/* Navigation Tabs */}
+          <nav className="hidden md:flex items-center gap-1 bg-slate-100/50 dark:bg-slate-800/50 p-1 rounded-xl">
+            {[
+              { id: 'dashboard', label: 'Home', icon: <LayoutDashboard size={18} /> },
+              { id: 'monitor', label: 'Q&A', icon: <Video size={18} /> },
+              { id: 'playback', label: 'Playback', icon: <History size={18} /> },
+              { id: 'settings', label: 'Settings', icon: <Settings size={18} /> },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                  activeTab === tab.id 
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm shadow-slate-200 dark:shadow-none' 
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
+                }`}
+              >
+                {tab.icon}
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Right Actions */}
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={() => setDarkMode(!darkMode)}
+              className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+              title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            >
+              {darkMode ? <Sun size={20} /> : <Moon size={20} />}
+            </button>
+            <button className="relative p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
+              <Bell size={20} />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white dark:border-slate-900 animate-pulse"></span>
+            </button>
+            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 border-2 border-white dark:border-slate-800 shadow-sm cursor-pointer hover:shadow-md transition-shadow"></div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-[1600px] mx-auto p-6 flex-1 w-full">
+        {activeTab === 'dashboard' && <DashboardView />}
+        {activeTab === 'monitor' && <QnAView />}
+        {activeTab === 'playback' && <PlaybackView />}
+        {activeTab === 'settings' && <SettingsView />}
+      </main>
+
+      {/* Footer */}
+      <footer className="w-full py-6 mt-auto border-t border-slate-200 dark:border-slate-800">
+        <div className="max-w-[1600px] mx-auto px-6 flex justify-center text-slate-400 dark:text-slate-600 text-sm font-medium items-center gap-1.5">
+            <span>AiChecked</span>
+            <span>•</span>
+            <span>Built in India with</span>
+            <Heart size={14} className="text-red-500 fill-red-500" />
+        </div>
+      </footer>
+    </div>
+  );
+}
